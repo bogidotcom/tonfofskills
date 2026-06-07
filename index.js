@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { startBot } from './telegram/bot.js';
 import { startSkillServer } from './mira/server.js';
 import { OmnistonSignal } from './signals/omniston.js';
-import { IdentityHubAgent } from './identity/identity-hub.js';
+import { IdentityHubSignal } from './identity/identity-hub.js';
 
 const MINER_URL = process.env.MINER_URL || 'http://localhost:3456';
 
@@ -30,13 +30,13 @@ async function main() {
     tasks.push(omniston.start().catch(e => console.error('[omniston] Failed:', e.message)));
   }
 
-  if (process.env.IDENTITY_HUB_API_KEY && process.env.AGENT_NAME) {
-    const agent = new IdentityHubAgent({
-      apiKey: process.env.IDENTITY_HUB_API_KEY,
-      agentName: process.env.AGENT_NAME,
-      minerUrl: MINER_URL,
-    });
-    tasks.push(agent.init().catch(e => console.error('[identityhub] Failed:', e.message)));
+  // IdentityHub signal is open (no key) — runs automatically if a username is configured.
+  // In practice, the mira/server.js exposes /skills/identity for on-demand queries.
+  if (process.env.POH_USERNAME) {
+    const ihSignal = new IdentityHubSignal({ minerUrl: MINER_URL });
+    ihSignal.analyzeAndPush(process.env.POH_USERNAME)
+      .then(r => console.log(`[identityhub] ${process.env.POH_USERNAME}: human=${r.result}`))
+      .catch(e => console.warn('[identityhub] Failed:', e.message));
   }
 
   await Promise.all(tasks);

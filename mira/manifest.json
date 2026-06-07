@@ -203,15 +203,15 @@
     },
     "/skills/identity": {
       "get": {
-        "operationId": "resolveSocialIdentity",
-        "summary": "Resolve social identity for a wallet address",
-        "description": "Queries IdentityHub to find social accounts (Twitter/X, GitHub, Telegram, etc.) linked to a given wallet address via published AI agent profiles.",
+        "operationId": "resolveIdentityHubReputation",
+        "summary": "Get IdentityHub reputation for a PoH username",
+        "description": "Queries IdentityHub for a user's social accounts (Twitter/X, GitHub, Telegram), reputation scores across 5 dimensions (Developer, Builder, Contributor, Telegram, Identity), SBT badge count, and known collection membership. Open API — no key required. PoH network usernames map directly to IdentityHub usernames.",
         "parameters": [
           {
-            "name": "address",
+            "name": "username",
             "in": "query",
             "required": true,
-            "description": "Wallet address to resolve.",
+            "description": "PoH / IdentityHub username (e.g. 'vitalik').",
             "schema": { "type": "string" }
           }
         ],

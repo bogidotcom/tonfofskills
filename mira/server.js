@@ -15,18 +15,12 @@ import { dirname, join } from 'path';
 import * as skills from '../skills/index.js';
 import { delegateGenerate } from '../skills/compute-delegate.js';
 import { analyzeOmnistonActivity } from '../signals/omniston.js';
-import { IdentityHubAgent } from '../identity/identity-hub.js';
+import { IdentityHubSignal, formatSignalText } from '../identity/identity-hub.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(readFileSync(join(__dirname, 'manifest.json'), 'utf8'));
 
-const ihAgent = process.env.IDENTITY_HUB_API_KEY
-  ? new IdentityHubAgent({
-      apiKey: process.env.IDENTITY_HUB_API_KEY,
-      agentName: process.env.AGENT_NAME || 'poh-miner-agent',
-      minerUrl: process.env.MINER_URL,
-    })
-  : null;
+const ihSignal = new IdentityHubSignal({ minerUrl: process.env.MINER_URL });
 
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -136,21 +130,11 @@ async function handleRequest(req, res, urlObj, body) {
   }
 
   if (path === '/skills/identity' && req.method === 'GET') {
-    const address = q.get('address');
-    if (!address) return error(res, 'address required');
-    if (!ihAgent) return error(res, 'IDENTITY_HUB_API_KEY not configured', 503);
-    const profiles = await ihAgent.resolveSocialIdentity(address);
-    if (!profiles?.length) {
-      return json(res, { text: `No social identity found for \`${address}\``, data: [] });
-    }
-    const lines = [`*Social Identity* for \`${address}\``];
-    for (const p of profiles) {
-      lines.push(`Agent: ${p.displayName || p.agentName}`);
-      for (const s of p.socialAccounts) {
-        lines.push(`  • ${s.platform}: ${s.handle || s.url || '?'}`);
-      }
-    }
-    return json(res, { text: lines.join('\n'), data: profiles });
+    const username = q.get('username');
+    if (!username) return error(res, 'username required');
+    const signal = await ihSignal.analyze(username);
+    await ihSignal.pushToBrain(username, signal).catch(() => {});
+    return json(res, { text: formatSignalText(signal), data: signal });
   }
 
   return error(res, 'Not found', 404);

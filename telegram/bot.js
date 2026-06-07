@@ -2,16 +2,17 @@
  * Telegram Bot — natural language interface for the PoH miner.
  *
  * Commands:
- *   /start         welcome message
- *   /status        miner node status
- *   /balance       POH wallet balance
- *   /earnings      mining earnings this week
- *   /transactions  recent transactions
- *   /send          send POH  (usage: /send <to> <amount>)
- *   /verify        verify a wallet  (usage: /verify <address>)
- *   /brain         brain AI state
- *   /compute       run an LLM task on this miner  (usage: /compute <prompt>)
- *   /help          list commands
+ *   /start            welcome message
+ *   /status           miner node status
+ *   /balance          POH wallet balance
+ *   /earnings         mining earnings this week
+ *   /transactions     recent transactions
+ *   /send             send POH  (usage: /send <to> <amount>)
+ *   /verify           verify a wallet  (usage: /verify <address>)
+ *   /brain            brain AI state
+ *   /compute          run an LLM task on this miner  (usage: /compute <prompt>)
+ *   /identity         IdentityHub reputation  (usage: /identity <username>)
+ *   /help             list commands
  *
  * Natural language also accepted for the patterns below.
  */
@@ -19,6 +20,7 @@
 import TelegramBot from 'node-telegram-bot-api';
 import * as skills from '../skills/index.js';
 import { delegateGenerate } from '../skills/compute-delegate.js';
+import { IdentityHubSignal, formatSignalText } from '../identity/identity-hub.js';
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 
@@ -60,6 +62,14 @@ const NL_PATTERNS = [
     re: /verify\s+([\w.]+)|is\s+([\w.]+)\s+human|check\s+([\w.]+)/i,
     handler: (m) => skills.skillVerify(m[1] || m[2] || m[3]),
   },
+  {
+    re: /identity\s+([\w.]+)|reputation\s+([\w.]+)|identityhub\s+([\w.]+)/i,
+    handler: async (m) => {
+      const username = m[1] || m[2] || m[3];
+      const signal = await new IdentityHubSignal({ minerUrl: process.env.MINER_URL }).analyze(username);
+      return { text: formatSignalText(signal), data: signal };
+    },
+  },
 ];
 
 function matchNL(text) {
@@ -85,7 +95,7 @@ export async function startBot() {
   bot.onText(/\/help/, async (msg) => {
     if (!isAllowed(msg.from.id)) return;
     await safeReply(bot, msg.chat.id,
-      `*Commands*\n/status — node status\n/balance [address] — POH balance\n/earnings [address] — 7-day mining earnings\n/transactions [address] — recent transactions\n/send <to> <amount> — send POH\n/verify <address> — PoH verdict\n/brain — AI brain state\n/compute <prompt> — run LLM on miner\n\nOr just type naturally.`
+      `*Commands*\n/status — node status\n/balance [address] — POH balance\n/earnings [address] — 7-day mining earnings\n/transactions [address] — recent transactions\n/send <to> <amount> — send POH\n/verify <address> — PoH verdict\n/brain — AI brain state\n/compute <prompt> — run LLM on miner\n/identity <username> — IdentityHub reputation (scores, badges, socials)\n\nOr just type naturally.`
     );
   });
 
@@ -170,6 +180,18 @@ export async function startBot() {
       await safeReply(bot, msg.chat.id, `*Miner says:*\n${reply}`);
     } catch (e) {
       await safeReply(bot, msg.chat.id, `Inference error: ${e.message}`);
+    }
+  });
+
+  bot.onText(/\/identity\s+(\S+)/, async (msg, match) => {
+    if (!isAllowed(msg.from.id)) return;
+    const username = match[1].trim();
+    await safeReply(bot, msg.chat.id, `Looking up \`${username}\` on IdentityHub…`);
+    try {
+      const signal = await new IdentityHubSignal({ minerUrl: process.env.MINER_URL }).analyzeAndPush(username);
+      await safeReply(bot, msg.chat.id, formatSignalText(signal));
+    } catch (e) {
+      await safeReply(bot, msg.chat.id, `Error: ${e.message}`);
     }
   });
 
