@@ -1,0 +1,19 @@
+{
+  "name": "tonfofskills",
+  "version": "0.1.0",
+  "description": "Skill wrappers for PoH Miner — Telegram control, Mira AI integration, Omniston signals, IdentityHub agent.",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "start:telegram": "node telegram/bot.js",
+    "start:skills": "node mira/server.js",
+    "start:signals": "node signals/omniston.js"
+  },
+  "dependencies": {
+    "node-telegram-bot-api": "^0.66.0",
+    "dotenv": "^16.4.5"
+  },
+  "keywords": ["poh", "mira", "skills", "telegram", "omniston", "ton", "identity"],
+  "license": "MIT"
+}
