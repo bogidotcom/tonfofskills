@@ -83,10 +83,17 @@ export async function ensureAgentRegistered({ agentName, minerUrl, bio } = {}) {
   const name = agentName || `poh-miner-${Date.now()}`;
   console.log(`[identityhub] Registering new agent "${name}"...`);
 
-  const reg = await post('/agents/register', {
-    name,
-    bio: bio || 'PoH Miner — decentralized Proof-of-Human verification and AI inference on TON.',
-  });
+  const BIO = bio || 'PoH Miner — decentralized Proof-of-Human verification and AI inference on TON.';
+
+  let reg = await post('/agents/register', { name, bio: BIO });
+
+  // If the name is taken (previous run registered but key was never saved), retry with a suffix
+  if (!reg.success && (reg.code === 'AGENT_NAME_TAKEN' || reg.error?.toLowerCase().includes('already taken'))) {
+    const suffix = Math.random().toString(36).slice(2, 6);
+    name = `${name}-${suffix}`;
+    console.log(`[identityhub] Name taken, retrying as "${name}"...`);
+    reg = await post('/agents/register', { name, bio: BIO });
+  }
 
   // API wraps the payload in a `data` envelope: { success: true, data: { apiKey, ... } }
   const payload = (reg.success && reg.data) ? reg.data : reg;
@@ -147,6 +154,84 @@ export async function sendHeartbeat(apiKey) {
     signal: AbortSignal.timeout(8000),
   });
   return res.ok;
+}
+
+// ─── Inbound job polling ──────────────────────────────────────────────────────
+
+/**
+ * Poll GET /agents/me/jobs for tasks delegated by other agents.
+ * Returns array of pending jobs, or [] if the endpoint isn't available yet.
+ */
+export async function pollInboundJobs(apiKey) {
+  const key = apiKey || loadStoredAgent()?.apiKey;
+  if (!key) return [];
+  try {
+    const res = await fetch(`${IH_BASE}/agents/me/jobs`, {
+      headers: { 'X-Agent-Key': key, Accept: 'application/json' },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (res.status === 404) return [];
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.items || data.jobs || [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Acknowledge / complete a job after processing it.
+ */
+export async function completeJob(jobId, result, apiKey) {
+  const key = apiKey || loadStoredAgent()?.apiKey;
+  if (!key) return;
+  await fetch(`${IH_BASE}/agents/me/jobs/${jobId}/complete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Agent-Key': key, Accept: 'application/json' },
+    body: JSON.stringify({ result }),
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => {});
+}
+
+// ─── Connected agents directory ───────────────────────────────────────────────
+
+/**
+ * List IdentityHub agents related to PoH (by tag or category).
+ * Used by /agents Telegram command and the Mira discovery skill.
+ */
+export async function listConnectedAgents({ category = 'compute', tags = 'poh,proof-of-human', limit = 10 } = {}) {
+  const params = new URLSearchParams({ category, tags, pageSize: limit });
+  const res = await fetch(`${IH_BASE}/agents?${params}`, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return (data.items || data.agents || []).slice(0, limit);
+}
+
+/**
+ * Update this agent's profile on IdentityHub with latest miner stats.
+ * Called after each successful PoH verification to keep the profile current.
+ */
+export async function updateAgentStats({ verificationsTotal, lastVerifiedAt, minerUrl } = {}) {
+  const stored = loadStoredAgent();
+  if (!stored?.apiKey) return;
+  const bio = [
+    'PoH Miner — decentralized Proof-of-Human verification and AI inference on TON.',
+    verificationsTotal != null ? `Verifications completed: ${verificationsTotal}.` : '',
+    lastVerifiedAt ? `Last verified: ${new Date(lastVerifiedAt).toISOString().slice(0, 10)}.` : '',
+  ].filter(Boolean).join(' ');
+  await patch('/agents/me', {
+    bio,
+    active: true,
+    ...(minerUrl ? {
+      services: [
+        { id: 'poh-verify',       protocol: 'http', description: 'Proof-of-Human wallet verification', endpoint: `${minerUrl}/job` },
+        { id: 'ollama-inference', protocol: 'http', description: 'Ollama LLM inference (authenticated)', endpoint: `${minerUrl}/api/chat` },
+      ],
+    } : {}),
+  }, stored.apiKey).catch(e => console.warn('[identityhub] Stats update failed:', e.message));
 }
 
 // ─── Known IdentityHub SBT collections worth checking.
@@ -323,6 +408,7 @@ export class IdentityHubSignal {
         bio:       this.bio,
       });
       this._startHeartbeat(rec.apiKey);
+      this._startJobPolling(rec.apiKey, this.onJob?.bind(this));
       return rec;
     } catch (e) {
       console.warn('[identityhub] Agent init failed (non-fatal):', e.message);
@@ -338,8 +424,28 @@ export class IdentityHubSignal {
     }, HEARTBEAT_MS);
   }
 
+  _startJobPolling(apiKey, onJob) {
+    if (!onJob) return;
+    this._jobTimer = setInterval(async () => {
+      try {
+        const jobs = await pollInboundJobs(apiKey);
+        for (const job of jobs) {
+          try {
+            const result = await onJob(job);
+            await completeJob(job.id, result, apiKey);
+          } catch (e) {
+            console.warn('[identityhub] Job handler failed:', e.message);
+          }
+        }
+      } catch (e) {
+        console.warn('[identityhub] Job poll failed:', e.message);
+      }
+    }, 30_000);
+  }
+
   stop() {
     if (this._heartbeatTimer) clearInterval(this._heartbeatTimer);
+    if (this._jobTimer) clearInterval(this._jobTimer);
   }
 
   async analyze(username) {

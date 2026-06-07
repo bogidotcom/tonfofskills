@@ -50,14 +50,7 @@ const NL_PATTERNS = [
   { re: /mining.*earnings|earnings.*week|how much.*earned/i, handler: () => skills.skillEarnings() },
   { re: /transactions|recent.*tx|transaction.*history/i, handler: () => skills.skillTransactions() },
   { re: /brain.*state|ai.*brain|brain.*status/i, handler: () => skills.skillBrainState() },
-  {
-    re: /send\s+([\w.]+)\s+(\d+(?:\.\d+)?)\s+poh|send\s+(\d+(?:\.\d+)?)\s+poh\s+to\s+([\w.]+)/i,
-    handler: (m) => {
-      const to = m[1] || m[4];
-      const amount = m[2] || m[3];
-      return skills.skillSend({ to, amount: parseFloat(amount) });
-    },
-  },
+  { re: /connected.*agents|other.*miners|poh.*agents/i, handler: () => skills.skillConnectedAgents() },
   {
     re: /verify\s+([\w.]+)|is\s+([\w.]+)\s+human|check\s+([\w.]+)/i,
     handler: (m) => skills.skillVerify(m[1] || m[2] || m[3]),
@@ -95,7 +88,7 @@ export async function startBot() {
   bot.onText(/\/help/, async (msg) => {
     if (!isAllowed(msg.from.id)) return;
     await safeReply(bot, msg.chat.id,
-      `*Commands*\n/status — node status\n/balance [address] — POH balance\n/earnings [address] — 7-day mining earnings\n/transactions [address] — recent transactions\n/send <to> <amount> — send POH\n/verify <address> — PoH verdict\n/brain — AI brain state\n/compute <prompt> — run LLM on miner\n/identity <username> — IdentityHub reputation (scores, badges, socials)\n\nOr just type naturally.`
+      `*Commands*\n/status — node status\n/balance [address] — POH balance\n/earnings [address] — 7-day mining earnings\n/transactions [address] — recent transactions\n/verify <address> — PoH verdict\n/brain — AI brain state\n/compute <prompt> — run LLM on miner\n/identity <username> — IdentityHub reputation\n/agents — connected PoH agents on IdentityHub\n\nOr just type naturally.`
     );
   });
 
@@ -136,16 +129,6 @@ export async function startBot() {
       await safeReply(bot, msg.chat.id, text);
     } catch (e) {
       await safeReply(bot, msg.chat.id, `Error: ${e.message}`);
-    }
-  });
-
-  bot.onText(/\/send\s+(\S+)\s+(\S+)/, async (msg, match) => {
-    if (!isAllowed(msg.from.id)) return;
-    try {
-      const { text } = await skills.skillSend({ to: match[1], amount: parseFloat(match[2]) });
-      await safeReply(bot, msg.chat.id, text);
-    } catch (e) {
-      await safeReply(bot, msg.chat.id, `Error: ${e.message}\nUsage: /send <address> <amount>`);
     }
   });
 
@@ -190,6 +173,17 @@ export async function startBot() {
     try {
       const signal = await new IdentityHubSignal({ minerUrl: process.env.MINER_URL }).analyzeAndPush(username);
       await safeReply(bot, msg.chat.id, formatSignalText(signal));
+    } catch (e) {
+      await safeReply(bot, msg.chat.id, `Error: ${e.message}`);
+    }
+  });
+
+  bot.onText(/\/agents/, async (msg) => {
+    if (!isAllowed(msg.from.id)) return;
+    await safeReply(bot, msg.chat.id, `Searching IdentityHub for PoH agents…`);
+    try {
+      const { text } = await skills.skillConnectedAgents();
+      await safeReply(bot, msg.chat.id, text);
     } catch (e) {
       await safeReply(bot, msg.chat.id, `Error: ${e.message}`);
     }

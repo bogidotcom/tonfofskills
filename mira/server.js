@@ -87,12 +87,6 @@ async function handleRequest(req, res, urlObj, body) {
     return json(res, r);
   }
 
-  if (path === '/skills/send' && req.method === 'POST') {
-    const { from, to, amount } = body;
-    const r = await skills.skillSend({ from, to, amount });
-    return json(res, r);
-  }
-
   if (path === '/skills/verify' && req.method === 'POST') {
     const { address } = body;
     if (!address) return error(res, 'address required');
@@ -127,6 +121,11 @@ async function handleRequest(req, res, urlObj, body) {
       `Pattern: ${signal.details.isHighFrequency ? 'high-frequency (bot-like)' : signal.details.isUniform ? 'uniform (bot-like)' : 'irregular (human-like)'}`,
     ];
     return json(res, { text: lines.join('\n'), data: signal });
+  }
+
+  if (path === '/skills/agents' && req.method === 'GET') {
+    const r = await skills.skillConnectedAgents();
+    return json(res, r);
   }
 
   if (path === '/skills/identity' && req.method === 'GET') {

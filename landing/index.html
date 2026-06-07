@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>tonfofskills — PoH Miner Skills for Telegram & Mira</title>
+  <title>Ton of Skills — PoH Miner Skills for Telegram & Mira</title>
   <meta name="description" content="Control your Proof-of-Human miner with natural language via Telegram. Powered by Mira Skills, IdentityHub, and Omniston on TON." />
-  <meta property="og:title" content="tonfofskills" />
+  <meta property="og:title" content="Ton of Skills" />
   <meta property="og:description" content="Natural language control for your PoH Miner — Telegram bot, Mira Skills, IdentityHub reputation, Omniston signals." />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="logo.png" />
@@ -407,8 +407,8 @@
 <!-- Nav -->
 <nav>
   <a class="nav-logo" href="#">
-    <div class="nav-logo-icon"><img src="logo.png" alt="tonfofskills" /></div>
-    tonfofskills
+    <div class="nav-logo-icon"><img src="logo.png" alt="Ton of Skills" /></div>
+    Ton of Skills
   </a>
   <ul class="nav-links">
     <li><a href="#features">Features</a></li>
@@ -426,11 +426,6 @@
     Built on TON · Mira Skills · IdentityHub
   </div>
   <h1>Control your <span class="accent">PoH Miner</span><br/>via Telegram</h1>
-  <p class="hero-sub">
-    Natural language skill wrappers for Proof-of-Human miners —
-    check balance, verify wallets, track earnings, delegate AI inference,
-    and query on-chain reputation. All from a Telegram chat.
-  </p>
   <div class="hero-actions">
     <a href="https://t.me/tonofskillsbot" target="_blank" rel="noopener" class="btn btn-primary">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>
@@ -473,7 +468,7 @@
 <section id="features">
   <div class="section-label">Features</div>
   <h2>Everything your miner needs,<br/>in one skill layer</h2>
-  <p class="section-sub">tonfofskills wraps the PoH Miner API into composable skills usable from Telegram, Mira, or any HTTP client.</p>
+  <p class="section-sub">Ton of Skills wraps the PoH Miner API into composable skills usable from Telegram, Mira, or any HTTP client.</p>
 
   <div class="features">
     <div class="feature">
@@ -506,6 +501,21 @@
       <h3>Brain Sync</h3>
       <p>Every signal — Omniston swaps, IdentityHub reputation — is pushed to the brain as structured feedback for better verdicts.</p>
     </div>
+    <div class="feature">
+      <div class="feature-icon">📥</div>
+      <h3>Inbound Job Requests</h3>
+      <p>Polls <code style="font-size:.78rem;color:var(--ton);background:var(--bg4);padding:.1rem .35rem;border-radius:4px">GET /agents/me/jobs</code> every 30s. Other agents can delegate PoH verifications and inference tasks directly to your miner.</p>
+    </div>
+    <div class="feature">
+      <div class="feature-icon">🏅</div>
+      <h3>Live Badge Updates</h3>
+      <p>After each successful verification, the miner's IdentityHub profile is updated with latest stats — keeping its reputation current for agent discovery.</p>
+    </div>
+    <div class="feature">
+      <div class="feature-icon">🌐</div>
+      <h3>Agent Directory</h3>
+      <p>Use <code style="font-size:.78rem;color:var(--ton);background:var(--bg4);padding:.1rem .35rem;border-radius:4px">/agents</code> to browse connected PoH miners on IdentityHub — see who's online, their bio, and available services.</p>
+    </div>
   </div>
 </section>
 
@@ -533,10 +543,6 @@
       <span class="cmd-desc">Recent transaction history</span>
     </div>
     <div class="cmd">
-      <span class="cmd-name">/send &lt;to&gt; &lt;amt&gt;</span>
-      <span class="cmd-desc">Send POH to any address</span>
-    </div>
-    <div class="cmd">
       <span class="cmd-name">/verify &lt;addr&gt;</span>
       <span class="cmd-desc">Submit a wallet for Proof-of-Human verdict</span>
     </div>
@@ -552,6 +558,10 @@
       <span class="cmd-name">/identity &lt;user&gt;</span>
       <span class="cmd-desc">IdentityHub scores, badges, linked social accounts</span>
     </div>
+    <div class="cmd">
+      <span class="cmd-name">/agents</span>
+      <span class="cmd-desc">List connected PoH agents on IdentityHub directory</span>
+    </div>
   </div>
 </section>
 
@@ -559,7 +569,7 @@
 <section id="how-it-works">
   <div class="section-label">Architecture</div>
   <h2>How it works</h2>
-  <p class="section-sub">tonfofskills is a thin skill layer that sits between your miner node and the outside world.</p>
+  <p class="section-sub">Ton of Skills is a thin skill layer that sits between your miner node and the outside world.</p>
 
   <div class="flow">
     <div class="flow-step">
@@ -644,7 +654,7 @@
     </div>
     <div class="install-code">
       <div class="cmd-line">git clone https://github.com/Proof-of-Human-Network/poh-miner</div>
-      <div class="cmd-line">cd poh-miner/tonfofskills</div>
+      <div class="cmd-line">cd poh-miner/Ton of Skills</div>
       <div class="cmd-line">npm install</div>
       <div class="cmd-line">cp .env.example .env</div>
       <div class="comment"># Edit .env — set MINER_URL, MINER_WALLET, TELEGRAM_BOT_TOKEN</div>
@@ -687,7 +697,7 @@
       margin-bottom: 1.5rem;
       position: relative;
     ">
-      <img src="logo.png" alt="tonfofskills" style="width: 46px; height: 46px; object-fit: contain; image-rendering: pixelated;" />
+      <img src="logo.png" alt="Ton of Skills" style="width: 46px; height: 46px; object-fit: contain; image-rendering: pixelated;" />
     </div>
 
     <h2 style="font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 800; letter-spacing: -.025em; margin-bottom: .75rem; line-height: 1.2;">

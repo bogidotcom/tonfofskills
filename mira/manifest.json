@@ -79,41 +79,6 @@
         }
       }
     },
-    "/skills/send": {
-      "post": {
-        "operationId": "sendPOH",
-        "summary": "Send POH tokens",
-        "description": "Transfer POH tokens from the miner wallet to another address.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["to", "amount"],
-                "properties": {
-                  "from": {
-                    "type": "string",
-                    "description": "Sender address. Defaults to miner wallet."
-                  },
-                  "to": {
-                    "type": "string",
-                    "description": "Recipient POH address."
-                  },
-                  "amount": {
-                    "type": "number",
-                    "description": "Amount in POH (e.g. 5.0)."
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": { "$ref": "#/components/responses/SkillResponse" }
-        }
-      }
-    },
     "/skills/verify": {
       "post": {
         "operationId": "verifyWallet",
@@ -196,6 +161,16 @@
             "schema": { "type": "string" }
           }
         ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/SkillResponse" }
+        }
+      }
+    },
+    "/skills/agents": {
+      "get": {
+        "operationId": "listConnectedAgents",
+        "summary": "List connected PoH agents on IdentityHub",
+        "description": "Searches the IdentityHub agent directory for other Proof-of-Human miners and compute agents. Returns name, status (online/offline), and bio.",
         "responses": {
           "200": { "$ref": "#/components/responses/SkillResponse" }
         }

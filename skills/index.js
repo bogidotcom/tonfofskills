@@ -4,6 +4,7 @@
  */
 
 import * as miner from './miner-client.js';
+import { updateAgentStats, listConnectedAgents } from '../identity/identity-hub.js';
 
 const MINER_URL = process.env.MINER_URL || 'http://localhost:3456';
 
@@ -60,19 +61,6 @@ export async function skillTransactions(address, limit = 10) {
   return { text: lines.join('\n'), data: r };
 }
 
-// ─── Send ─────────────────────────────────────────────────────────────────────
-
-export async function skillSend({ from, to, amount }) {
-  from = from || process.env.MINER_WALLET;
-  if (!from || !to || !amount) throw new Error('from, to, and amount are required.');
-  const r = await miner.sendPOH({ from, to, amount }, MINER_URL);
-  if (r.error) throw new Error(r.error);
-  return {
-    text: `*POH Sent* ✓\nFrom: \`${from}\`\nTo: \`${to}\`\nAmount: ${amount} POH`,
-    data: r,
-  };
-}
-
 // ─── Verify wallet ───────────────────────────────────────────────────────────
 
 export async function skillVerify(address) {
@@ -82,6 +70,14 @@ export async function skillVerify(address) {
   const result = await miner.waitForJobResult(job.jobId, MINER_URL, { timeoutMs: 90000 });
   const verdict = result.verdict || 'unknown';
   const conf = result.confidence != null ? `${(result.confidence * 100).toFixed(1)}%` : '?';
+
+  // Update IdentityHub agent profile with latest verification stats (non-blocking)
+  updateAgentStats({
+    verificationsTotal: result.totalVerifications,
+    lastVerifiedAt: Date.now(),
+    minerUrl: MINER_URL,
+  }).catch(() => {});
+
   const lines = [
     `*Wallet Verification*`,
     `Address: \`${address}\``,
@@ -90,6 +86,20 @@ export async function skillVerify(address) {
     result.reasoning ? `Reasoning: ${result.reasoning.slice(0, 200)}` : '',
   ].filter(Boolean);
   return { text: lines.join('\n'), data: result };
+}
+
+// ─── Connected agents ─────────────────────────────────────────────────────────
+
+export async function skillConnectedAgents() {
+  const agents = await listConnectedAgents({ limit: 8 });
+  if (!agents.length) return { text: 'No connected PoH agents found on IdentityHub.', data: [] };
+  const lines = [`*Connected PoH Agents* (${agents.length})`];
+  for (const a of agents) {
+    const status = a.status === 'online' ? '🟢' : '⚪';
+    lines.push(`${status} *${a.displayName || a.name}*`);
+    if (a.bio) lines.push(`   ${a.bio.slice(0, 80)}`);
+  }
+  return { text: lines.join('\n'), data: agents };
 }
 
 // ─── Brain state ──────────────────────────────────────────────────────────────
