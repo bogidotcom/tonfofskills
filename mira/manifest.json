@@ -1,0 +1,251 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PoH Miner Skills",
+    "version": "0.1.0",
+    "description": "Natural-language skill wrappers for the Proof of Human miner node. Control your miner, check balances, verify wallets, and delegate compute — all via conversational AI."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:4000",
+      "description": "Local tonfofskills skill server"
+    }
+  ],
+  "paths": {
+    "/skills/status": {
+      "get": {
+        "operationId": "getMinerStatus",
+        "summary": "Get PoH miner node status",
+        "description": "Returns real-time status of the running PoH miner: wallet address, active peers, mining region, current model, signals hash, and active job count.",
+        "responses": {
+          "200": { "$ref": "#/components/responses/SkillResponse" }
+        }
+      }
+    },
+    "/skills/balance": {
+      "get": {
+        "operationId": "getPOHBalance",
+        "summary": "Get POH wallet balance",
+        "description": "Returns the POH token balance for the specified wallet address (or the miner's own wallet if omitted).",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "query",
+            "description": "POH wallet address. Defaults to the miner's configured wallet.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/SkillResponse" }
+        }
+      }
+    },
+    "/skills/transactions": {
+      "get": {
+        "operationId": "getTransactions",
+        "summary": "Get recent POH transactions",
+        "description": "Returns the most recent POH transactions (mining rewards, sends, receives) for the given address.",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": { "type": "integer", "default": 10, "maximum": 50 }
+          }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/SkillResponse" }
+        }
+      }
+    },
+    "/skills/earnings": {
+      "get": {
+        "operationId": "getMiningEarnings",
+        "summary": "Get mining earnings for the past week",
+        "description": "Calculates total POH earned from mining rewards over the past 7 days.",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "query",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/SkillResponse" }
+        }
+      }
+    },
+    "/skills/send": {
+      "post": {
+        "operationId": "sendPOH",
+        "summary": "Send POH tokens",
+        "description": "Transfer POH tokens from the miner wallet to another address.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["to", "amount"],
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "description": "Sender address. Defaults to miner wallet."
+                  },
+                  "to": {
+                    "type": "string",
+                    "description": "Recipient POH address."
+                  },
+                  "amount": {
+                    "type": "number",
+                    "description": "Amount in POH (e.g. 5.0)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/SkillResponse" }
+        }
+      }
+    },
+    "/skills/verify": {
+      "post": {
+        "operationId": "verifyWallet",
+        "summary": "Verify whether a wallet is human or bot",
+        "description": "Submits a wallet address to the PoH network for a full Proof-of-Human verdict. Returns human/bot verdict, confidence, and reasoning. May take up to 90 seconds.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["address"],
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "description": "EVM or Solana wallet address to verify."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/SkillResponse" }
+        }
+      }
+    },
+    "/skills/brain": {
+      "get": {
+        "operationId": "getBrainState",
+        "summary": "Get AI brain state",
+        "description": "Returns the current state of the miner's AI brain: signal weights, feedback count, model, and a summary of the brain's learned state.",
+        "responses": {
+          "200": { "$ref": "#/components/responses/SkillResponse" }
+        }
+      }
+    },
+    "/skills/compute": {
+      "post": {
+        "operationId": "delegateCompute",
+        "summary": "Delegate an LLM task to this miner",
+        "description": "Runs a text generation prompt on the miner's local Ollama instance. Useful for private/cheap inference using PoH compute.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["prompt"],
+                "properties": {
+                  "prompt": {
+                    "type": "string",
+                    "description": "The text prompt to send to the model."
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Model name override (e.g. llama3:8b). Defaults to miner's configured model."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/SkillResponse" }
+        }
+      }
+    },
+    "/skills/omniston": {
+      "get": {
+        "operationId": "analyzeOmnistonActivity",
+        "summary": "Analyze Omniston DEX activity for a TON wallet",
+        "description": "Fetches TON swap history from Omniston/STON.fi and returns a human-likelihood signal based on swap frequency and pattern analysis.",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "query",
+            "required": true,
+            "description": "TON wallet address.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/SkillResponse" }
+        }
+      }
+    },
+    "/skills/identity": {
+      "get": {
+        "operationId": "resolveSocialIdentity",
+        "summary": "Resolve social identity for a wallet address",
+        "description": "Queries IdentityHub to find social accounts (Twitter/X, GitHub, Telegram, etc.) linked to a given wallet address via published AI agent profiles.",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "query",
+            "required": true,
+            "description": "Wallet address to resolve.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/SkillResponse" }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "SkillResponse": {
+        "description": "Skill result",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "description": "Human-readable result for display."
+                },
+                "data": {
+                  "description": "Raw structured data from the miner API."
+                },
+                "error": {
+                  "type": "string",
+                  "description": "Error message if the skill failed."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
