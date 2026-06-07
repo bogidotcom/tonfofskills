@@ -30,10 +30,15 @@ async function main() {
     tasks.push(omniston.start().catch(e => console.error('[omniston] Failed:', e.message)));
   }
 
-  // IdentityHub signal is open (no key) — runs automatically if a username is configured.
-  // In practice, the mira/server.js exposes /skills/identity for on-demand queries.
+  // IdentityHub: self-register as an agent (Flow A, idempotent) and start heartbeat.
+  // User reputation queries are open and handled on-demand via mira/server.js.
+  const ihSignal = new IdentityHubSignal({
+    minerUrl:  MINER_URL,
+    agentName: process.env.AGENT_NAME || `poh-miner-${process.env.MINER_WALLET || 'node'}`,
+  });
+  tasks.push(ihSignal.initAgent().catch(e => console.warn('[identityhub] Init failed:', e.message)));
+
   if (process.env.POH_USERNAME) {
-    const ihSignal = new IdentityHubSignal({ minerUrl: MINER_URL });
     ihSignal.analyzeAndPush(process.env.POH_USERNAME)
       .then(r => console.log(`[identityhub] ${process.env.POH_USERNAME}: human=${r.result}`))
       .catch(e => console.warn('[identityhub] Failed:', e.message));

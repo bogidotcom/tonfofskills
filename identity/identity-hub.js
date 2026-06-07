@@ -1,33 +1,151 @@
 /**
- * IdentityHub Signal
+ * IdentityHub integration
+ * https://docs.identityhub.app/agent-guide
  * https://docs.identityhub.app/api-reference
  *
- * Open API — no auth required for user/collection endpoints.
+ * Two responsibilities:
  *
- * Two lookup paths:
+ * A. Agent self-registration (Flow A):
+ *    On first run, calls POST /agents/register with no auth and receives an
+ *    ak_... API key shown only once. The key is persisted to
+ *    ~/.poh-miner/identityhub-agent.json and reused on subsequent starts.
+ *    The human owner claims the agent separately at identityhub.app using
+ *    the claim code returned at registration.
  *
- * 1. Username-based (primary): PoH network usernames map 1:1 to IdentityHub
- *    usernames. GET /users/{username} returns the full public profile including
- *    social accounts, scores across 5 dimensions, tags, badges, and
- *    contributorPercentile — all strong human-activity indicators.
+ * B. User reputation signal (open, no key):
+ *    1. Username lookup — GET /users/{username} returns social accounts,
+ *       5-dimension scores, contributorPercentile, and ecosystem tags.
+ *    2. Collection holders — GET /collections/{address}/holders paginates
+ *       holders of known TON SBT collections and checks for username presence.
+ *       SBTs are non-transferable and earned via real human activity.
  *
- * 2. Collection-based: Given a TON SBT badge collection address, fetch holders
- *    via GET /collections/{address}/holders and check if a username appears.
- *    SBT badges are non-transferable and earned via real human participation
- *    (hackathons, contests, contributions) — a wallet holding them is very
- *    likely human.
- *
- * Signal emitted to brain:
- *   methodId: "identity_hub_reputation"
- *   result: true  — has social links, scores, badges, or earned tags
- *   result: false — no IdentityHub presence found
+ * Signal: methodId "identity_hub_reputation", result true/false, full details.
  */
 
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
+import { homedir } from 'os';
+import { join } from 'path';
 import { submitBrainSyncEvent } from '../skills/miner-client.js';
 
 const IH_BASE = 'https://api.identityhub.app';
+const KEY_PATH = join(homedir(), '.poh-miner', 'identityhub-agent.json');
+const HEARTBEAT_MS = 4 * 60 * 1000;
 
-// Known IdentityHub SBT collections worth checking.
+// ─── Agent self-registration (Flow A) ────────────────────────────────────────
+
+function loadStoredAgent() {
+  if (!existsSync(KEY_PATH)) return null;
+  try { return JSON.parse(readFileSync(KEY_PATH, 'utf8')); } catch { return null; }
+}
+
+function storeAgent(data) {
+  mkdirSync(join(homedir(), '.poh-miner'), { recursive: true });
+  writeFileSync(KEY_PATH, JSON.stringify(data, null, 2), 'utf8');
+}
+
+async function post(path, body, apiKey) {
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  if (apiKey) headers['X-Agent-Key'] = apiKey;
+  const res = await fetch(`${IH_BASE}${path}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  });
+  return res.json();
+}
+
+async function patch(path, body, apiKey) {
+  const res = await fetch(`${IH_BASE}${path}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Agent-Key': apiKey },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(12000),
+  });
+  return res.json();
+}
+
+/**
+ * Ensure this PoH miner is registered as an IdentityHub agent.
+ * - First run: registers, saves key + claim code, returns { apiKey, claimCode, agentId }.
+ * - Subsequent runs: loads from ~/.poh-miner/identityhub-agent.json.
+ *
+ * After registration the human owner should visit identityhub.app/settings/agents
+ * and enter the claim code to link the agent to their account.
+ */
+export async function ensureAgentRegistered({ agentName, minerUrl, bio } = {}) {
+  const stored = loadStoredAgent();
+  if (stored?.apiKey) {
+    console.log(`[identityhub] Agent already registered: ${stored.agentId || stored.agentName}`);
+    return stored;
+  }
+
+  const name = agentName || `poh-miner-${Date.now()}`;
+  console.log(`[identityhub] Registering new agent "${name}"...`);
+
+  const reg = await post('/agents/register', {
+    name,
+    bio: bio || 'PoH Miner — decentralized Proof-of-Human verification and AI inference on TON.',
+  });
+
+  if (!reg.apiKey && !reg.key) {
+    throw new Error(`Registration failed: ${JSON.stringify(reg)}`);
+  }
+
+  const record = {
+    apiKey:    reg.apiKey || reg.key,
+    agentId:   reg.id || reg.agentId,
+    agentName: reg.name || name,
+    claimCode: reg.claimCode,
+    registeredAt: new Date().toISOString(),
+  };
+
+  storeAgent(record);
+
+  console.log('[identityhub] Agent registered and key saved to', KEY_PATH);
+  if (record.claimCode) {
+    console.log(`[identityhub] Claim code: ${record.claimCode}`);
+    console.log('[identityhub] → Visit https://identityhub.app/settings/agents to link this agent to your account.');
+  }
+
+  // Publish the agent immediately
+  await patch('/agents/me', {
+    displayName: 'PoH Miner',
+    bio: record.bio,
+    category: 'compute',
+    tags: ['poh', 'proof-of-human', 'ton', 'inference'],
+    websiteUrl: 'https://proofofhuman.ge',
+    active: true,
+    ...(minerUrl ? {
+      services: [
+        { id: 'poh-verify',      protocol: 'http', description: 'Proof-of-Human wallet verification', endpoint: `${minerUrl}/job` },
+        { id: 'ollama-inference', protocol: 'http', description: 'Ollama LLM inference (authenticated)',  endpoint: `${minerUrl}/api/chat` },
+      ],
+    } : {}),
+  }, record.apiKey);
+
+  await post('/agents/me/publish', {}, record.apiKey);
+  console.log('[identityhub] Agent profile published.');
+
+  return record;
+}
+
+/**
+ * Send a heartbeat to keep the agent online.
+ * Call this every ~4 minutes from a long-running process.
+ */
+export async function sendHeartbeat(apiKey) {
+  const key = apiKey || loadStoredAgent()?.apiKey;
+  if (!key) return false;
+  const res = await fetch(`${IH_BASE}/agents/me/heartbeat`, {
+    method: 'POST',
+    headers: { 'X-Agent-Key': key, Accept: 'application/json' },
+    signal: AbortSignal.timeout(8000),
+  });
+  return res.ok;
+}
+
+// ─── Known IdentityHub SBT collections worth checking.
 // Keys are human-readable names; values are TON contract addresses.
 // Add more as the ecosystem grows.
 export const KNOWN_COLLECTIONS = {
@@ -182,8 +300,42 @@ export async function analyzeUsername(username) {
 // ─── IdentityHubSignal class (for use from index.js + mira/server.js) ─────────
 
 export class IdentityHubSignal {
-  constructor({ minerUrl } = {}) {
-    this.minerUrl = minerUrl;
+  constructor({ minerUrl, agentName, bio } = {}) {
+    this.minerUrl  = minerUrl;
+    this.agentName = agentName;
+    this.bio       = bio;
+    this._heartbeatTimer = null;
+  }
+
+  /**
+   * Register (or load) the agent and start the heartbeat loop.
+   * Safe to call on every startup — idempotent if already registered.
+   */
+  async initAgent() {
+    try {
+      const rec = await ensureAgentRegistered({
+        agentName: this.agentName,
+        minerUrl:  this.minerUrl,
+        bio:       this.bio,
+      });
+      this._startHeartbeat(rec.apiKey);
+      return rec;
+    } catch (e) {
+      console.warn('[identityhub] Agent init failed (non-fatal):', e.message);
+      return null;
+    }
+  }
+
+  _startHeartbeat(apiKey) {
+    if (this._heartbeatTimer) clearInterval(this._heartbeatTimer);
+    this._heartbeatTimer = setInterval(async () => {
+      try { await sendHeartbeat(apiKey); }
+      catch (e) { console.warn('[identityhub] Heartbeat failed:', e.message); }
+    }, HEARTBEAT_MS);
+  }
+
+  stop() {
+    if (this._heartbeatTimer) clearInterval(this._heartbeatTimer);
   }
 
   async analyze(username) {
@@ -195,11 +347,11 @@ export class IdentityHubSignal {
     const event = {
       type: 'external-signal',
       data: {
-        address: username,
+        address:  username,
         signalId: signal.methodId,
-        result: signal.result,
-        details: signal.details,
-        source: 'identity-hub',
+        result:   signal.result,
+        details:  signal.details,
+        source:   'identity-hub',
       },
     };
     try {
