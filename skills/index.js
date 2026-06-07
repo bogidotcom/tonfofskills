@@ -12,16 +12,18 @@ const MINER_URL = process.env.MINER_URL || 'http://localhost:3456';
 export async function skillStatus() {
   const s = await miner.getStatus(MINER_URL);
   if (s.error) throw new Error(s.error);
+  const blockHeight = s.blockHeight ?? s.block ?? s.currentBlock ?? s.chainHeight ?? null;
   const lines = [
     `*PoH Miner Status*`,
     `Wallet: \`${s.wallet || 'unknown'}\``,
     `Region: ${s.region || 'auto'}`,
+    blockHeight != null ? `Block height: ${blockHeight}` : null,
     `Peers: ${s.peers ?? s.peerCount ?? '?'}`,
     `Active jobs: ${s.activeJobs ?? '?'}`,
     `Model: ${s.model || '?'}`,
     `Signals hash: \`${s.methodsHash || '?'}\``,
     `Methods: ${s.methodsCount ?? '?'}`,
-  ];
+  ].filter(Boolean);
   return { text: lines.join('\n'), data: s };
 }
 
@@ -95,13 +97,18 @@ export async function skillVerify(address) {
 export async function skillBrainState() {
   const r = await miner.getBrainState(MINER_URL);
   if (r.error) throw new Error(r.error);
+  const summary = (r.stateSummary || '')
+    .replace(/genesis knowledge base[^\n]*/gi, '')
+    .replace(/\n{2,}/g, '\n')
+    .trim()
+    .slice(0, 300);
   const lines = [
     `*Brain State*`,
     `Weights: ${r.weightsCount ?? '?'} signals`,
     `Feedback entries: ${r.feedbackCount ?? '?'}`,
     `Model: ${r.model || '?'}`,
-    `Summary: ${(r.stateSummary || '').slice(0, 300) || 'none'}`,
-  ];
+    summary ? `Summary: ${summary}` : null,
+  ].filter(Boolean);
   return { text: lines.join('\n'), data: r };
 }
 

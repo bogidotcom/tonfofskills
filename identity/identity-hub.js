@@ -88,15 +88,19 @@ export async function ensureAgentRegistered({ agentName, minerUrl, bio } = {}) {
     bio: bio || 'PoH Miner — decentralized Proof-of-Human verification and AI inference on TON.',
   });
 
-  if (!reg.apiKey && !reg.key) {
+  // API wraps the payload in a `data` envelope: { success: true, data: { apiKey, ... } }
+  const payload = (reg.success && reg.data) ? reg.data : reg;
+
+  if (!payload.apiKey && !payload.key) {
     throw new Error(`Registration failed: ${JSON.stringify(reg)}`);
   }
 
   const record = {
-    apiKey:    reg.apiKey || reg.key,
-    agentId:   reg.id || reg.agentId,
-    agentName: reg.name || name,
-    claimCode: reg.claimCode,
+    apiKey:    payload.apiKey || payload.key,
+    agentId:   payload.id || payload.agentId,
+    agentName: payload.name || name,
+    claimCode: payload.claimCode,
+    claimExpiresAt: payload.claimExpiresAt,
     registeredAt: new Date().toISOString(),
   };
 
