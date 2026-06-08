@@ -80,7 +80,7 @@ export async function ensureAgentRegistered({ agentName, minerUrl, bio } = {}) {
     return stored;
   }
 
-  const name = agentName || `poh-miner-${Date.now()}`;
+  let name = agentName || `poh-miner-${Date.now()}`;
   console.log(`[identityhub] Registering new agent "${name}"...`);
 
   const BIO = bio || 'PoH Miner — decentralized Proof-of-Human verification and AI inference on TON.';
