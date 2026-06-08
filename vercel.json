@@ -1,0 +1,6 @@
+{
+  "outputDirectory": "landing",
+  "routes": [
+    { "src": "/(.*)", "dest": "/$1" }
+  ]
+}
