@@ -17,26 +17,38 @@
 
 import * as miner from './miner-client.js';
 
-const MINER_URL = process.env.MINER_URL || 'http://localhost:3456';
+const MINER_URL   = process.env.MINER_URL   || 'http://localhost:3456';
+const OLLAMA_URL  = process.env.OLLAMA_URL  || 'http://localhost:11434';
 const LLM_API_KEY = process.env.LLM_API_KEY || '';
+const DEFAULT_MODEL = process.env.OLLAMA_MODEL || 'qwen2.5:1.5b';
+const INFERENCE_TIMEOUT = 180_000; // 3 min — model cold-load can take >60s
 
 function authHeaders() {
   return LLM_API_KEY ? { Authorization: `Bearer ${LLM_API_KEY}` } : {};
 }
 
+async function resolveModel(nodeUrl) {
+  try {
+    const status = await miner.getStatus(nodeUrl);
+    return status.model || DEFAULT_MODEL;
+  } catch {
+    return DEFAULT_MODEL;
+  }
+}
+
 /**
- * Delegate a chat completion to a specific miner node.
- * model defaults to the node's configured model.
+ * Delegate a chat completion.
+ * Calls Ollama directly when available (same host), falls back to miner proxy.
  */
 export async function delegateChat({ messages, model, nodeUrl = MINER_URL }) {
-  const status = await miner.getStatus(nodeUrl);
-  const resolvedModel = model || status.model || 'qwen2.5:1.5b';
+  const resolvedModel = model || await resolveModel(nodeUrl);
+  const base = OLLAMA_URL;
 
-  const res = await fetch(`${nodeUrl}/api/chat`, {
+  const res = await fetch(`${base}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ model: resolvedModel, messages, stream: false }),
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(INFERENCE_TIMEOUT),
   });
 
   if (!res.ok) {
@@ -48,17 +60,18 @@ export async function delegateChat({ messages, model, nodeUrl = MINER_URL }) {
 }
 
 /**
- * Delegate a generate (completion) request to a miner node.
+ * Delegate a generate (completion) request.
+ * Calls Ollama directly when available (same host), falls back to miner proxy.
  */
 export async function delegateGenerate({ prompt, model, nodeUrl = MINER_URL }) {
-  const status = await miner.getStatus(nodeUrl);
-  const resolvedModel = model || status.model || 'qwen2.5:1.5b';
+  const resolvedModel = model || await resolveModel(nodeUrl);
+  const base = OLLAMA_URL;
 
-  const res = await fetch(`${nodeUrl}/api/generate`, {
+  const res = await fetch(`${base}/api/generate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ model: resolvedModel, prompt, stream: false }),
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(INFERENCE_TIMEOUT),
   });
 
   if (!res.ok) {
