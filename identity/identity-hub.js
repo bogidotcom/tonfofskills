@@ -249,7 +249,9 @@ async function get(path) {
   });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`IdentityHub ${res.status} on ${path}`);
-  return res.json();
+  const json = await res.json();
+  // Unwrap { success, data } envelope used by all user endpoints
+  return (json.success && json.data !== undefined) ? json.data : json;
 }
 
 // ─── Approach 1: username lookup ─────────────────────────────────────────────
@@ -342,24 +344,36 @@ export async function analyzeUsername(username) {
     };
   }
 
-  const socialAccounts = profile.socialAccounts || [];
-  const tags           = profile.tags || [];
-  const inEcosystemSince = profile.inEcosystemSince || null;
+  const socialAccounts     = profile.socialAccounts || [];
+  const tags               = profile.tags || [];
+  const inEcosystemSince   = profile.inEcosystemSince || null;
   const contributorPercentile = profile.contributorPercentile ?? null;
+  const status             = profile.status || null;
+  const bio                = profile.bio?.replace(/[\r\n]+/g, ' ').trim() || null;
 
-  // Badge count across all collections
-  const badgeTotal = badges
-    ? Object.values(badges).reduce((sum, col) => sum + (Array.isArray(col) ? col.length : (col?.count ?? 0)), 0)
-    : 0;
+  // Badges: { success, data: { items, total } } already unwrapped to { items, total }
+  const badgeTotal = badges?.total ?? (badges?.items?.length ?? 0);
 
-  // Aggregate score across all dimensions
-  const scoreSum = scores
-    ? Object.values(scores).reduce((sum, dim) => sum + (dim?.score ?? dim ?? 0), 0)
-    : (profile.scores ? Object.values(profile.scores).reduce((s, v) => s + (v?.score ?? v ?? 0), 0) : 0);
+  // /scores returns { developer: { score, percentile, breakdown }, ... }
+  // profile.scores returns flat { developer: 44.4, ... }
+  const rawScores = scores ?? {};
+  const flatScores = Object.fromEntries(
+    Object.entries(rawScores).map(([k, v]) => [k, typeof v === 'object' ? v?.score ?? 0 : Number(v) || 0])
+  );
+  // Fall back to profile.scores if /scores returned nothing useful
+  const effectiveScores = Object.keys(flatScores).length > 0 ? flatScores : (profile.scores ?? {});
+  const scoreSum = Object.values(effectiveScores).reduce((s, v) => s + (Number(v) || 0), 0);
+
+  // Per-dimension percentiles (only available from /scores endpoint)
+  const scorePercentiles = Object.fromEntries(
+    Object.entries(rawScores)
+      .filter(([, v]) => typeof v === 'object' && v?.percentile != null)
+      .map(([k, v]) => [k, v.percentile])
+  );
 
   const holdsKnownSBT = Object.values(collections).some(Boolean);
 
-  // Human if: any social link, OR any score, OR holds an SBT, OR has ecosystem tags
+  // Human if: has social link, non-zero score, badges, SBT, or earned tags
   const result = socialAccounts.length > 0
     || scoreSum > 0
     || badgeTotal > 0
@@ -372,13 +386,21 @@ export async function analyzeUsername(username) {
     details: {
       username,
       found: true,
-      displayName: profile.displayName,
+      displayName:  profile.displayName || null,
+      status,
+      bio,
       inEcosystemSince,
-      socialAccounts: socialAccounts.map(s => ({ platform: s.platform, handle: s.handle || s.username })),
+      socialAccounts: socialAccounts.map(s => ({
+        platform: s.platform?.toLowerCase(),
+        handle:   s.username || s.handle || s.url,
+        verified: s.verified ?? false,
+      })),
       socialCount: socialAccounts.length,
-      tags: tags.map(t => t.type || t),
-      badgeTotal,
+      tags: tags.map(t => `${t.tag ?? t.type ?? t}${t.tier ? `:${t.tier}` : ''}`),
+      scores: effectiveScores,
+      scorePercentiles,
       scoreSum: Math.round(scoreSum),
+      badgeTotal,
       contributorPercentile,
       knownCollections: collections,
       holdsKnownSBT,
@@ -486,21 +508,37 @@ export function formatSignalText(signal) {
   }
   const d = signal.details;
   const lines = [
-    `*IdentityHub Reputation* — \`${d.username}\``,
-    `Human-like: *${signal.result}*`,
+    `*IdentityHub* — \`${d.username}\`${d.displayName && d.displayName !== d.username ? ` (${d.displayName})` : ''}`,
+    `Human signal: *${signal.result ? 'yes' : 'no'}*`,
   ];
-  if (d.displayName) lines.push(`Name: ${d.displayName}`);
+
+  if (d.status)          lines.push(`Status: ${d.status}`);
   if (d.inEcosystemSince) lines.push(`In ecosystem since: ${d.inEcosystemSince.slice(0, 10)}`);
+  if (d.bio)             lines.push(`Bio: ${d.bio.slice(0, 100)}`);
+
   if (d.socialCount > 0) {
-    lines.push(`Social accounts (${d.socialCount}): ${d.socialAccounts.map(s => `${s.platform}:${s.handle}`).join(', ')}`);
+    lines.push(`Social (${d.socialCount}): ${d.socialAccounts.map(s => `${s.platform}:${s.handle}`).join(' · ')}`);
   }
-  if (d.badgeTotal > 0) lines.push(`Badges: ${d.badgeTotal}`);
-  if (d.scoreSum > 0) lines.push(`Score total: ${d.scoreSum}`);
+
+  if (d.scores && Object.keys(d.scores).length > 0) {
+    const scoreStr = Object.entries(d.scores)
+      .filter(([, v]) => v > 0)
+      .map(([k, v]) => {
+        const pct = d.scorePercentiles?.[k];
+        return `${k} ${v}${pct != null ? ` (p${pct})` : ''}`;
+      })
+      .join(' · ');
+    lines.push(`Scores: ${scoreStr || '—'} · total ${d.scoreSum}`);
+  }
+
+  if (d.tags?.length > 0) lines.push(`Tags: ${d.tags.join(' · ')}`);
+  if (d.badgeTotal > 0)   lines.push(`Badges: ${d.badgeTotal}`);
   if (d.contributorPercentile != null) lines.push(`Contributor percentile: ${d.contributorPercentile}`);
   if (d.holdsKnownSBT) {
     const held = Object.entries(d.knownCollections).filter(([, v]) => v).map(([k]) => k);
     lines.push(`SBT collections: ${held.join(', ')}`);
   }
+
   return lines.join('\n');
 }
 
